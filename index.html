@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MultipliBirds - Tablas del 1 al 9</title>
+<style>
+  body {
+    margin: 0; padding: 10px;
+    font-family: Arial, sans-serif;
+    background: linear-gradient(to bottom, #7ec850, #4a7023);
+    color: white;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+  h1 {
+    margin-bottom: 5px;
+    text-align: center;
+  }
+  #game-container {
+    width: 100%;
+    max-width: 400px;
+  }
+  canvas {
+    background: #8ec0ff;
+    border-radius: 12px;
+    width: 100%;
+    height: 250px;
+    display: block;
+  }
+  #ui {
+    margin-top: 15px;
+  }
+  .info {
+    display: flex;
+    justify-content: space-around;
+    font-weight: bold;
+    font-size: 1.2em;
+  }
+  #pig-buttons {
+    margin: 15px 0;
+    display: flex;
+    justify-content: space-around;
+  }
+  .pig-btn {
+    background: #d24;
+    border-radius: 10px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 1.4em;
+    padding: 12px 16px;
+    border: 2px solid transparent;
+    user-select: none;
+    flex: 1;
+    margin: 0 5px;
+    text-align: center;
+  }
+  .pig-btn.selected {
+    border-color: #ffeb3b;
+    background: #f44336;
+  }
+  button {
+    width: 100%;
+    padding: 15px;
+    font-size: 1.2em;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    margin-bottom: 10px;
+  }
+  #launch-btn {
+    background: #2196f3;
+    color: white;
+  }
+  #launch-btn:disabled {
+    background: #555;
+    cursor: not-allowed;
+  }
+  #next-btn {
+    background: #4caf50;
+    color: white;
+    display: none;
+  }
+  #message {
+    text-align: center;
+    min-height: 36px;
+    font-weight: bold;
+    font-size: 1.1em;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+
+<h1>MultipliBirds - ¡Dispara la multiplicación!</h1>
+
+<div id="game-container">
+  <canvas id="game-canvas" width="400" height="250"></canvas>
+
+  <div id="ui">
+    <div class="info">
+      <div>Ángulo: <span id="angleDisplay"></span></div>
+      <div>Potencia: <span id="powerDisplay"></span></div>
+      <div>Resultado: <span id="resultDisplay">?</span></div>
+    </div>
+
+    <div id="pig-buttons"></div>
+
+    <button id="launch-btn" disabled>Lanzar</button>
+    <button id="next-btn">Siguiente tiro</button>
+
+    <div id="message"></div>
+  </div>
+</div>
+
+<script>
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+  const groundY = H - 40;
+  const startX = 50;
+  const pigRadius = 28;
+
+  const angleDisplay = document.getElementById('angleDisplay');
+  const powerDisplay = document.getElementById('powerDisplay');
+  const resultDisplay = document.getElementById('resultDisplay');
+  const pigButtonsDiv = document.getElementById('pig-buttons');
+  const launchBtn = document.getElementById('launch-btn');
+  const nextBtn = document.getElementById('next-btn');
+  const messageDiv = document.getElementById('message');
+
+  let angle, power, result;
+  let pigs = [];
+  let selectedPigIndex = null;
+  let animationId = null;
+  let shotInProgress = false;
+
+  function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  function setupRound() {
+    selectedPigIndex = null;
+    launchBtn.disabled = true;
+    nextBtn.style.display = 'none';
+    messageDiv.textContent = '';
+    resultDisplay.textContent = '?';
+    shotInProgress = false;
+
+    // Ángulo y potencia son números del 1 al 9
+    angle = randInt(1, 9);
+    power = randInt(1, 9);
+    result = angle * power;
+
+    angleDisplay.textContent = angle;
+    powerDisplay.textContent = power;
+
+    // Opciones para cerdos: resultado + 2 más distractores cerca
+    let options = new Set();
+    options.add(result);
+    while (options.size < 3) {
+      let diff = randInt(1, 5);
+      let candidate = (Math.random() < 0.5) ? result + diff : result - diff;
+      if (candidate > 0 && candidate <= 81) options.add(candidate);
+    }
+
+    pigs = Array.from(options);
+    pigs.sort(() => Math.random() - 0.5);
+
+    const positionsX = [W / 4, W / 2, (3 * W) / 4];
+
+    pigs = pigs.map((num, i) => ({
+      num,
+      x: positionsX[i],
+      y: groundY,
+      radius: pigRadius
+    }));
+
+    renderPigButtons();
+    drawScene();
+  }
+
+  function renderPigButtons() {
+    pigButtonsDiv.innerHTML = '';
+    pigs.forEach((pig, i) => {
+      const btn = document.createElement('div');
+      btn.textContent = pig.num;
+      btn.className = 'pig-btn';
+      btn.onclick = () => {
+        if (shotInProgress) return;
+        selectedPigIndex = i;
+        Array.from(pigButtonsDiv.children).forEach(c => c.classList.remove('selected'));
+        btn.classList.add('selected');
+        launchBtn.disabled = false;
+        messageDiv.textContent = '';
+      };
+      pigButtonsDiv.appendChild(btn);
+    });
+  }
+
+  function drawScene(projPos = null) {
+    ctx.clearRect(0, 0, W, H);
+
+    // Cielo
+    const skyGrad = ctx.createLinearGradient(0,0,0,H);
+    skyGrad.addColorStop(0, '#87ceeb');
+    skyGrad.addColorStop(1, '#5a9bd6');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Suelo
+    ctx.fillStyle = '#38761d';
+    ctx.fillRect(0, groundY, W, H - groundY);
+
+    // Catapulta
+    ctx.fillStyle = '#654321';
+    ctx.fillRect(startX - 40, groundY - 20, 40, 20);
+
+    // Cerdos
+    pigs.forEach(pig => {
+      ctx.fillStyle = '#a52a2a';
+      ctx.beginPath();
+      ctx.arc(pig.x, pig.y, pig.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ojos
+      ctx.fillStyle = 'white';
+      ctx.beginPath();
+      ctx.arc(pig.x - 10, pig.y - 10, 8, 0, Math.PI * 2);
+      ctx.arc(pig.x + 10, pig.y - 10, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'black';
+      ctx.beginPath();
+      ctx.arc(pig.x - 10, pig.y - 10, 4, 0, Math.PI * 2);
+      ctx.arc(pig.x + 10, pig.y - 10, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Nariz
+      ctx.fillStyle = '#651515';
+      ctx.beginPath();
+      ctx.ellipse(pig.x, pig.y + 10, 12, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Número encima
+      ctx.fillStyle = 'white';
+      ctx.font = 'bold 24px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(pig.num, pig.x, pig.y - pig.radius - 10);
+    });
+
+    // Proyectil
+    if(projPos) {
+      ctx.fillStyle = '#ff4500';
+      ctx.beginPath();
+      ctx.arc(projPos.x, projPos.y, 12, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+
+  function animateShot() {
+    if(selectedPigIndex === null) {
+      messageDiv.textContent = 'Selecciona un cerdo antes de lanzar.';
+      return;
+    }
+
+    launchBtn.disabled = true;
+    shotInProgress = true;
+    nextBtn.style.display = 'none';
+    messageDiv.textContent = '';
+    resultDisplay.textContent = result;
+
+    const g = 9.8;
+    const angleRad = 45 * Math.PI / 180;  // Ángulo fijo para parábola alta y bonita
+
+    const target = pigs[selectedPigIndex];
+    const dx = target.x - startX;
+    const dy = groundY - target.y;
+
+    // Calculamos la velocidad necesaria para que el tiro llegue justo al cerdo
+    // usando la fórmula del tiro parabólico:
+    // v = sqrt(g * d^2 / (2 * cos^2(angle) * (d * tan(angle) - h)))
+    const denominator = dx * Math.tan(angleRad) - dy;
+    if (denominator <= 0) {
+      shotInProgress = false;
+      messageDiv.style.color = '#f00';
+      messageDiv.textContent = 'Ángulo y posición no permiten disparo válido. Intenta de nuevo.';
+      launchBtn.disabled = false;
+      return;
+    }
+
+    const vSquared = (g * dx * dx) / (2 * Math.cos(angleRad) * Math.cos(angleRad) * denominator);
+    const velocity = Math.sqrt(vSquared);
+
+    let t = 0;
+    const dt = 0.02;
+    const totalTime = dx / (velocity * Math.cos(angleRad));
+
+    function step() {
+      t += dt;
+      if (t > totalTime) t = totalTime;
+
+      const x = startX + velocity * Math.cos(angleRad) * t;
+      const y = groundY - (velocity * Math.sin(angleRad) * t - 0.5 * g * t * t);
+
+      drawScene({x, y});
+
+      if (t >= totalTime) {
+        finalizeShot();
+        return;
+      }
+      animationId = requestAnimationFrame(step);
+    }
+
+    animationId = requestAnimationFrame(step);
+  }
+
+  function finalizeShot() {
+    shotInProgress = false;
+    launchBtn.disabled = true;
+    nextBtn.style.display = 'block';
+
+    if (pigs[selectedPigIndex].num === result) {
+      messageDiv.style.color = '#4caf50';
+      messageDiv.textContent = '¡Correcto! La multiplicación es ' + result + '.';
+    } else {
+      messageDiv.style.color = '#f44336';
+      messageDiv.textContent = `Fallaste. Resultado correcto: ${result}.`;
+    }
+  }
+
+  launchBtn.onclick = () => {
+    if(!shotInProgress) animateShot();
+  };
+
+  nextBtn.onclick = () => {
+    setupRound();
+  };
+
+  // Iniciar juego
+  setupRound();
+</script>
+
+</body>
+</html>
