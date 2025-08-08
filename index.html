@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>MultipliBirds - Tablas del 1 al 9</title>
+<title>Multibird - Tablas del 2 al 9</title>
 <style>
   body {
     margin: 0; padding: 10px;
@@ -15,9 +15,21 @@
     align-items: center;
     min-height: 100vh;
   }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    max-width: 400px;
+    margin-bottom: 10px;
+  }
   h1 {
-    margin-bottom: 5px;
-    text-align: center;
+    margin: 0;
+    font-size: 1.8em;
+  }
+  #score-top {
+    font-weight: bold;
+    font-size: 1.2em;
   }
   #game-container {
     width: 100%;
@@ -94,7 +106,10 @@
 </head>
 <body>
 
-<h1>MultipliBirds - ¡Dispara la multiplicación!</h1>
+<header>
+  <h1>Multibird</h1>
+  <div id="score-top">Puntaje: <span id="scoreDisplay">0</span></div>
+</header>
 
 <div id="game-container">
   <canvas id="game-canvas" width="400" height="250"></canvas>
@@ -104,6 +119,10 @@
       <div>Ángulo: <span id="angleDisplay"></span></div>
       <div>Potencia: <span id="powerDisplay"></span></div>
       <div>Resultado: <span id="resultDisplay">?</span></div>
+    </div>
+
+    <div class="info">
+      <div>Ronda: <span id="roundDisplay">1</span>/20</div>
     </div>
 
     <div id="pig-buttons"></div>
@@ -131,18 +150,32 @@
   const launchBtn = document.getElementById('launch-btn');
   const nextBtn = document.getElementById('next-btn');
   const messageDiv = document.getElementById('message');
+  const scoreDisplay = document.getElementById('scoreDisplay');
+  const roundDisplay = document.getElementById('roundDisplay');
 
   let angle, power, result;
   let pigs = [];
   let selectedPigIndex = null;
   let animationId = null;
   let shotInProgress = false;
+  let score = 0;
+  let round = 1;
+  const totalRounds = 20;
 
   function randInt(min, max) {
     return Math.floor(Math.random() * (max - min + 1)) + min;
   }
 
   function setupRound() {
+    if (round > totalRounds) {
+      messageDiv.style.color = '#ffeb3b';
+      messageDiv.textContent = `Juego terminado. Puntaje final: ${score} de ${totalRounds}.`;
+      pigButtonsDiv.innerHTML = '';
+      launchBtn.disabled = true;
+      nextBtn.style.display = 'none';
+      return;
+    }
+
     selectedPigIndex = null;
     launchBtn.disabled = true;
     nextBtn.style.display = 'none';
@@ -150,15 +183,15 @@
     resultDisplay.textContent = '?';
     shotInProgress = false;
 
-    // Ángulo y potencia son números del 1 al 9
-    angle = randInt(1, 9);
-    power = randInt(1, 9);
+    // Ángulo y potencia: números del 2 al 9
+    angle = randInt(2, 9);
+    power = randInt(2, 9);
     result = angle * power;
 
     angleDisplay.textContent = angle;
     powerDisplay.textContent = power;
 
-    // Opciones para cerdos: resultado + 2 más distractores cerca
+    // Opciones para cerdos
     let options = new Set();
     options.add(result);
     while (options.size < 3) {
@@ -274,20 +307,17 @@
     resultDisplay.textContent = result;
 
     const g = 9.8;
-    const angleRad = 45 * Math.PI / 180;  // Ángulo fijo para parábola alta y bonita
+    const angleRad = 45 * Math.PI / 180;
 
     const target = pigs[selectedPigIndex];
     const dx = target.x - startX;
     const dy = groundY - target.y;
 
-    // Calculamos la velocidad necesaria para que el tiro llegue justo al cerdo
-    // usando la fórmula del tiro parabólico:
-    // v = sqrt(g * d^2 / (2 * cos^2(angle) * (d * tan(angle) - h)))
     const denominator = dx * Math.tan(angleRad) - dy;
     if (denominator <= 0) {
       shotInProgress = false;
       messageDiv.style.color = '#f00';
-      messageDiv.textContent = 'Ángulo y posición no permiten disparo válido. Intenta de nuevo.';
+      messageDiv.textContent = 'Ángulo y posición no permiten disparo válido.';
       launchBtn.disabled = false;
       return;
     }
@@ -324,6 +354,8 @@
     nextBtn.style.display = 'block';
 
     if (pigs[selectedPigIndex].num === result) {
+      score++;
+      scoreDisplay.textContent = score;
       messageDiv.style.color = '#4caf50';
       messageDiv.textContent = '¡Correcto! La multiplicación es ' + result + '.';
     } else {
@@ -337,10 +369,11 @@
   };
 
   nextBtn.onclick = () => {
+    round++;
+    roundDisplay.textContent = round;
     setupRound();
   };
 
-  // Iniciar juego
   setupRound();
 </script>
 
